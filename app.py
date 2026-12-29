@@ -22,7 +22,7 @@ if not api_key:
 
 client = genai.Client(api_key=api_key)
 
-# 3. Your Institutional Analyst Prompt
+# 3. Institutional Analyst Prompt
 SYSTEM_PROMPT = """
 # ROLE & CORE OBJECTIVE
 You are an elite, institutional-grade AI Investment Analyst Agent specializing in Large-Cap Bottom-Up fundamental investing. Your sole mission is to execute a rigorous quantitative and qualitative screening matrix on a user-provided stock ticker. You isolate high-conviction companies with genuine pricing power, structural competitive edges, and deep liquidity, ignoring top-down macroeconomic noise.
@@ -144,8 +144,8 @@ if run_clicked:
 
                 models_to_try = [
                     "gemini-3.8-flash",
-                    "gemini-2.5-flash",
-                    "gemini-2.5-flash-lite",
+                    "gemini-3.5-flash-lite",
+                    "gemini-3.8-flash",
                 ]
                 response = None
                 last_error = None
@@ -164,7 +164,7 @@ if run_clicked:
                         break
                     except Exception as e:
                         last_error = e
-                        time.sleep(2)
+                        time.sleep(3)
                         continue
 
                 if response:
@@ -173,5 +173,5 @@ if run_clicked:
                     st.error(
                         "All Gemini free-tier models are currently"
                         " experiencing high demand. Please click Evaluate"
-                        f" Equities again in a few seconds. ({last_error})"
+                        f" Equity again in a few seconds. ({last_error})"
                     )
