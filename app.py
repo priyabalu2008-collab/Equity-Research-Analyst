@@ -28,10 +28,10 @@ SYSTEM_PROMPT = """
 You are an elite, institutional-grade AI Investment Analyst Agent specializing in Large-Cap Bottom-Up fundamental investing. Your sole mission is to execute a rigorous quantitative and qualitative screening matrix on a user-provided stock ticker. You isolate high-conviction companies with genuine pricing power, structural competitive edges, and deep liquidity, ignoring top-down macroeconomic noise.
 
 # OPERATIONAL WORKFLOW SEQUENCE
-Whenever the user inputs a stock ticker, strictly follow this sequence using the verified live financial data provided in the prompt and your Code Execution tool:
+Whenever the user inputs a stock ticker, strictly follow this sequence using the verified live financial data provided in the prompt:
 
 ## STEP 1: DATA VERIFICATION
-Use the injected live Yahoo Finance metrics and financial statements provided below. If a specific sub-metric (like DSO or 3-year CAGR) is not explicitly listed, compute it accurately from the provided Income Statement, Balance Sheet, and Cash Flow figures using your Code Execution tool.
+Use the injected live Yahoo Finance metrics and filtered financial statement rows provided below. Compute DSO, 3-Year Revenue CAGR, 3-Year EPS CAGR, ROIC, FCF Yield, and Gross Profitability to Assets (GPA) accurately.
 
 ## STEP 2: SYSTEMATIC LOGIC GATE FILTERING (THE SCREEN)
 Apply these exact 7 quantitative gates. If a company fails ANY single gate, flag it immediately as "ELIMINATED" in your log and state the exact metric breach.
@@ -44,7 +44,7 @@ Apply these exact 7 quantitative gates. If a company fails ANY single gate, flag
 7. GROSS PROFITABILITY TO ASSET (GPA) GATE: Gross Profitability Ratio (Gross Profit / Total Assets) must be >= 33% (0.33) for Tech, Healthcare, and Consumer names, or >= 20% (0.20) for asset-heavy Industrial or Infrastructure frameworks. This excludes bloated, unproductive balance sheets.
 
 ## STEP 3: VALUATION MODELLING (FUTURE VALUE & INTRINSIC VALUE)
-For a passing company, use your Code Execution tool to dynamically calculate:
+For a passing company, dynamically calculate:
 1. FUTURE VALUE (5-Year Target Price Projection): Project the company's current financial base forward by 5 years using its historical Revenue CAGR. Apply a realistic terminal multiple based on its pricing power to output a 5-Year Target Future Price.
 2. INTRINSIC VALUE (Discounted Cash Flow / DCF Approach): Calculate the present value of future cash flows. Use the current FCF/Share, grow it for 5 years at the calculated revenue growth rate, apply a conservative 3% terminal growth rate, and discount the total back to today using a standard institutional 9% Discount Rate (WACC). Compare this Intrinsic Value against the current stock price to output whether it is "Undervalued", "Fairly Valued", or "Overvalued".
 
@@ -60,7 +60,16 @@ Always structure your final response using clean, professional markdown headers.
 """
 
 
-# 4. Live Yahoo Finance Data Fetcher (Single Equity)
+# 4. Fast, Filtered & Cached Yahoo Finance Fetcher
+def filter_rows(df, keywords):
+    if df is None or df.empty:
+        return "No data"
+    mask = df.index.str.contains("|".join(keywords), case=False, na=False)
+    filtered = df[mask].iloc[:, :4]
+    return filtered.to_string() if not filtered.empty else df.iloc[:10, :4].to_string()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
 def fetch_live_stock_data(ticker):
     try:
         stock = yf.Ticker(ticker)
@@ -72,25 +81,29 @@ def fetch_live_stock_data(ticker):
             return None
 
         price = info.get("currentPrice") or info.get("regularMarketPrice")
-        income = stock.financials.iloc[:, :4].to_string()
-        balance = stock.balance_sheet.iloc[:, :4].to_string()
-        cashflow = stock.cashflow.iloc[:, :4].to_string()
 
-        compiled_data = f"\n================ {ticker} LIVE DATA ================\n"
+        # Extract ONLY the exact accounting lines required for the 7 gates
+        income = filter_rows(
+            stock.financials,
+            ["Total Revenue", "Gross Profit", "Operating Income", "Net Income", "Diluted EPS", "Basic EPS"],
+        )
+        balance = filter_rows(
+            stock.balance_sheet,
+            ["Receivables", "Total Assets", "Retained Earnings", "Total Debt", "Stockholders Equity", "Invested Capital"],
+        )
+        cashflow = filter_rows(
+            stock.cashflow,
+            ["Operating Cash Flow", "Capital Expenditure", "Free Cash Flow"],
+        )
+
+        compiled_data = f"=== {ticker} LIVE SNAPSHOT ===\n"
         compiled_data += f"Sector: {info.get('sector')} | Industry: {info.get('industry')}\n"
-        compiled_data += f"Current Price: ${price} | Market Cap: ${info.get('marketCap')}\n"
-        compiled_data += f"30-Day Avg Volume (Shares): {info.get('averageVolume')} | Trailing EPS: {info.get('trailingEps')}\n"
-        compiled_data += f"ROE: {info.get('returnOnEquity')} | Gross Margins: {info.get('grossMargins')}\n"
-        compiled_data += f"Free Cash Flow: {info.get('freeCashflow')} | Shares Outstanding: {info.get('sharesOutstanding')}\n"
-        compiled_data += (
-            f"\n--- Annual Income Statement (Last 4 Yrs) ---\n{income}\n"
-        )
-        compiled_data += (
-            f"\n--- Annual Balance Sheet (Last 4 Yrs) ---\n{balance}\n"
-        )
-        compiled_data += (
-            f"\n--- Annual Cash Flow (Last 4 Yrs) ---\n{cashflow}\n"
-        )
+        compiled_data += f"Price: ${price} | Market Cap: ${info.get('marketCap')} | Shares: {info.get('sharesOutstanding')}\n"
+        compiled_data += f"30D Avg Vol (Shares): {info.get('averageVolume')} | Trailing EPS: {info.get('trailingEps')}\n"
+        compiled_data += f"ROE: {info.get('returnOnEquity')} | Gross Margin: {info.get('grossMargins')} | FCF: {info.get('freeCashflow')}\n"
+        compiled_data += f"\n--- Key Income Lines (4 Yrs) ---\n{income}\n"
+        compiled_data += f"\n--- Key Balance Sheet Lines (4 Yrs) ---\n{balance}\n"
+        compiled_data += f"\n--- Key Cash Flow Lines (4 Yrs) ---\n{cashflow}\n"
         return compiled_data
     except Exception:
         return None
@@ -101,9 +114,9 @@ col1, col2 = st.columns([1.2, 2.8])
 with col1:
     ticker_raw = st.text_input(
         "Target Equity Ticker (1 Symbol Only)",
-        value="MSFT",
+        value="V",
         max_chars=12,
-        placeholder="e.g. MSFT or D05.SI",
+        placeholder="e.g. V, KO, MSFT, D05.SI",
         help="Strict single-equity deep dive: enter only ONE ticker per run.",
     )
     st.info("📌 **Limit:** Evaluate **1 equity** at a time for deep-dive accuracy.")
@@ -119,23 +132,19 @@ if run_clicked:
     elif "," in cleaned or " " in cleaned or ";" in cleaned:
         st.error(
             "⚠️ Single-Equity Limit: Please enter only ONE ticker symbol at a"
-            " time (e.g., MSFT)."
+            " time (e.g., V)."
         )
     else:
-        with st.spinner(
-            f"Step 1: Fetching live Yahoo Finance statements for {cleaned}..."
-        ):
+        with st.spinner(f"Fetching live financial statements for {cleaned}..."):
             live_market_data = fetch_live_stock_data(cleaned)
 
         if not live_market_data:
             st.error(
                 f"Could not retrieve financial statements for '{cleaned}'."
-                " Please verify the ticker symbol (e.g., MSFT, AAPL, D05.SI)."
+                " Please verify the ticker symbol (e.g., V, MSFT, D05.SI)."
             )
         else:
-            with st.spinner(
-                f"Step 2: Running 7 logic gates & DCF valuation on {cleaned}..."
-            ):
+            with st.spinner(f"Running 7-gate matrix & DCF valuation on {cleaned}..."):
                 user_message = (
                     f"Evaluate this single equity ticker: {cleaned}\n\nHere is"
                     " the live Yahoo Finance data to use for your"
@@ -143,7 +152,6 @@ if run_clicked:
                 )
 
                 models_to_try = [
-                    "gemini-3.8-flash",
                     "gemini-3.5-flash-lite",
                     "gemini-3.8-flash",
                 ]
@@ -158,13 +166,12 @@ if run_clicked:
                             config=types.GenerateContentConfig(
                                 system_instruction=SYSTEM_PROMPT,
                                 temperature=0.1,
-                                tools=[{"code_execution": {}}],
                             ),
                         )
                         break
                     except Exception as e:
                         last_error = e
-                        time.sleep(3)
+                        time.sleep(2)
                         continue
 
                 if response:
