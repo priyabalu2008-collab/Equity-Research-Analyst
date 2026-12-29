@@ -7,7 +7,7 @@ import yfinance as yf
 st.set_page_config(
     page_title="AI Equity Research Analyst", page_icon="🏛️", layout="wide"
 )
-st.title("📊 Institutional Bottom-Up Fundamental Analysis")
+st.title("🏛️ AI Equity Research Analyst")
 st.caption(
     "⚠️ For analysis purpose only; not financial advice."
 )
@@ -96,7 +96,7 @@ tickers_input = st.text_input(
     "AAPL, MSFT",
 )
 
-if st.button("Run Institutional Screener", type="primary"):
+if st.button("Evaluate Equities", type="primary"):
     ticker_list = [
         t.strip().upper() for t in tickers_input.split(",") if t.strip()
     ]
