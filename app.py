@@ -5,11 +5,11 @@ import yfinance as yf
 
 # 1. App Setup & Disclaimer
 st.set_page_config(
-    page_title="Institutional Stock Screener", page_icon="📊", layout="wide"
+    page_title="AI Equity Research Analyst", page_icon="🏛️", layout="wide"
 )
-st.title("📊 Institutional Bottom-Up Stock Screener")
+st.title("📊 Institutional Bottom-Up Fundamental Analysis")
 st.caption(
-    "⚠️ For educational and screening purposes only; not financial advice."
+    "⚠️ For analysis purpose only; not financial advice."
 )
 
 # 2. Connect Gemini API
@@ -120,7 +120,7 @@ if st.button("Run Institutional Screener", type="primary"):
                 )
 
                 response = client.models.generate_content(
-                    model="gemini-2.5-pro",
+                    model="gemini-3.8-flash",
                     contents=user_message,
                     config=types.GenerateContentConfig(
                         system_instruction=SYSTEM_PROMPT,
